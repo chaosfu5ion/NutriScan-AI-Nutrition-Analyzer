@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NutriScan — Know What You're Eating</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+  <!-- Your stylesheet — edit style.css to change the look -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="wrap">
+
+    <!-- HEADER -->
+    <header>
+      <div class="logo-tag">AI-Powered · Gemini 2.5</div>
+      <h1>NUTRI<span>SCAN</span></h1>
+      <p class="subtitle">Get the full nutritional picture for your favorite brand :)</p>
+    </header>
+
+    <!-- SEARCH -->
+    <section class="search-section">
+      <div class="search-bar">
+        <input
+          type="text"
+          id="brandInput"
+          placeholder="e.g. Quaker Oats, KIND, Nature Valley..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="scanBtn" onclick="scan()">Scan →</button>
+      </div>
+      <p class="hint">// powered by Gemini AI</p>
+    </section>
+
+    <!-- LOADER -->
+    <div class="loader" id="loader">
+      <div class="spinner"></div>
+      <span id="loaderText">Analyzing nutrition data...</span>
+    </div>
+
+    <!-- ERROR -->
+    <div class="error-box" id="errorBox"></div>
+
+    <!-- RESULTS -->
+    <section id="results">
+
+      <div class="product-header">
+        <h2 id="productName"></h2>
+        <div class="product-meta">
+          <span class="tag" id="servingTag"></span>
+          <span class="tag" id="sweetenerTag"></span>
+        </div>
+      </div>
+
+      <div class="stats-grid" id="statsGrid"></div>
+
+      <div class="divider"></div>
+
+      <div class="summary-card">
+        <h3>// Health Analysis</h3>
+        <p id="healthSummary"></p>
+      </div>
+
+      <div class="ingredients-card">
+        <h3>// Ingredients</h3>
+        <div class="ingredients-list" id="ingredientsList"></div>
+      </div>
+
+    </section>
+  </div>
+
+  <script>
+    // Enter key triggers scan
+    document.getElementById("brandInput")
+      .addEventListener("keydown", e => { if (e.key === "Enter") scan(); });
+
+    const loaderMessages = [
+      "Scanning nutrition database...",
+      "Analyzing sugar levels...",
+      "Checking ingredients...",
+      "Generating health insights...",
+    ];
+    let loaderInterval;
+
+    function setLoader(active) {
+      const loader = document.getElementById("loader");
+      const btn    = document.getElementById("scanBtn");
+      if (active) {
+        loader.classList.add("active");
+        btn.disabled = true;
+        let i = 0;
+        document.getElementById("loaderText").textContent = loaderMessages[0];
+        loaderInterval = setInterval(() => {
+          i = (i + 1) % loaderMessages.length;
+          document.getElementById("loaderText").textContent = loaderMessages[i];
+        }, 1400);
+      } else {
+        loader.classList.remove("active");
+        btn.disabled = false;
+        clearInterval(loaderInterval);
+      }
+    }
+
+    function levelClass(level) {
+      if (!level) return "neutral";
+      return level.toLowerCase();
+    }
+
+    async function scan() {
+      const brand = document.getElementById("brandInput").value.trim();
+      if (!brand) { document.getElementById("brandInput").focus(); return; }
+
+      document.getElementById("results").classList.remove("visible");
+      document.getElementById("errorBox").classList.remove("visible");
+      setLoader(true);
+
+      try {
+        const res = await fetch("http://localhost:5000/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ brand })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Something went wrong.");
+        renderResults(data);
+
+      } catch (err) {
+        const box = document.getElementById("errorBox");
+        box.textContent = "⚠ " + (err.message || "Could not reach backend. Make sure app.py is running on port 5000.");
+        box.classList.add("visible");
+      } finally {
+        setLoader(false);
+      }
+    }
+
+    function renderResults(d) {
+      document.getElementById("productName").textContent = d.name;
+      document.getElementById("servingTag").textContent = "Serving: " + d.serving_size;
+
+      const sweetenerTag = document.getElementById("sweetenerTag");
+      sweetenerTag.textContent = d.sweetener_type;
+      sweetenerTag.className   = "tag " + (d.sweetener_type === "Natural Sugar" ? "natural" : "artificial");
+
+      const stats = [
+        { label: "Calories", value: d.calories, badge: "",              level: "neutral" },
+        { label: "Sugar",    value: d.sugar,    badge: d.sugar_level,   level: levelClass(d.sugar_level) },
+        { label: "Protein",  value: d.protein,  badge: d.protein_level, level: levelClass(d.protein_level) },
+        { label: "Fat",      value: d.fat,      badge: "",              level: "neutral" },
+        { label: "Carbs",    value: d.carbs,    badge: "",              level: "neutral" },
+        { label: "Sodium",   value: d.sodium,   badge: "",              level: "neutral" },
+      ];
+
+      document.getElementById("statsGrid").innerHTML = stats.map(s => `
+        <div class="stat-card ${s.level}">
+          <div class="stat-label">${s.label}</div>
+          <div class="stat-value">${s.value}</div>
+          ${s.badge ? `<div class="stat-badge">${s.badge}</div>` : ""}
+        </div>
+      `).join("");
+
+      document.getElementById("healthSummary").textContent = d.health_summary;
+
+      document.getElementById("ingredientsList").innerHTML =
+        d.ingredients.map(i => `<span class="ingredient-pill">${i}</span>`).join("");
+
+      const results = document.getElementById("results");
+      results.classList.add("visible");
+      results.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  </script>
+</body>
+</html>
